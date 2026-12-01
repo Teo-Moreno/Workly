@@ -311,6 +311,40 @@ BEGIN
 END
 GO
 
+CREATE OR ALTER PROCEDURE CompletarDatosDesdeCV
+    @IDUsuario INT,
+    @IDProvincia INT,
+    @Telefono NVARCHAR(30),
+    @SitioWeb NVARCHAR(200),
+    @PuestoBuscado NVARCHAR(100)
+AS
+BEGIN
+    SET XACT_ABORT ON
+
+    BEGIN TRANSACTION
+        EXEC AsegurarPerfil @IDUsuario
+
+        UPDATE Perfil
+        SET IDProvincia = COALESCE(IDProvincia, @IDProvincia),
+            Telefono = CASE WHEN NULLIF(Telefono, '') IS NULL THEN @Telefono ELSE Telefono END
+        WHERE IDUsuario = @IDUsuario
+
+        IF @SitioWeb IS NOT NULL AND NOT EXISTS (SELECT 1 FROM CV WHERE IDUsuario = @IDUsuario AND NULLIF(Sitio_Web, '') IS NOT NULL)
+            EXEC GuardarCV @IDUsuario, NULL, 0, @SitioWeb, 1
+
+        IF @PuestoBuscado IS NOT NULL
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM Preferencia WHERE IDUsuario = @IDUsuario)
+                INSERT INTO Preferencia (IDUsuario, Puesto_Buscado) VALUES (@IDUsuario, @PuestoBuscado)
+            ELSE
+                UPDATE Preferencia
+                SET Puesto_Buscado = @PuestoBuscado
+                WHERE IDUsuario = @IDUsuario AND NULLIF(Puesto_Buscado, '') IS NULL
+        END
+    COMMIT TRANSACTION
+END
+GO
+
 CREATE OR ALTER PROCEDURE ActualizarEstadoBusqueda
     @IDUsuario INT,
     @EstadoBusqueda NVARCHAR(30)

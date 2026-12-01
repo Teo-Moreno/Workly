@@ -71,9 +71,13 @@ public static class Perfiles
     public static async Task<string?> CompletarDesdeCV(int idUsuario, LectorCV lector, Carpetas carpetas)
     {
         var nombre = BD.ObtenerCV(idUsuario)?.Nombre_Archivo;
-        if (!lector.Disponible || string.IsNullOrEmpty(nombre))
+        if (string.IsNullOrEmpty(nombre))
         {
             return null;
+        }
+        if (!lector.Disponible)
+        {
+            return "En este momento no podemos leer el CV para completar tu perfil. Podés cargar los datos a mano.";
         }
         return await lector.CompletarPerfil(idUsuario, Path.Combine(Archivos.CarpetaCV(carpetas.Raiz), nombre));
     }

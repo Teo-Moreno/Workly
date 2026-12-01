@@ -28,6 +28,36 @@ public static class Telefonos
         return numero.Length > corte ? $"{area} {numero[..corte]}-{numero[corte..]}" : $"{area} {numero}";
     }
 
+    public static string? DesdeTexto(string? texto, string? codigoPais)
+    {
+        var digitos = SoloDigitos(texto);
+        var codigo = SoloDigitos(codigoPais);
+        if (codigo.Length > 0 && digitos.Length > Digitos && digitos.StartsWith(codigo))
+        {
+            digitos = digitos[codigo.Length..];
+            if (digitos.Length == Digitos + 1 && digitos.StartsWith('9'))
+            {
+                digitos = digitos[1..];
+            }
+        }
+        if (digitos.StartsWith('0'))
+        {
+            digitos = digitos[1..];
+        }
+        if (digitos.Length == Digitos + 2)
+        {
+            foreach (var largoArea in new[] { 2, 3, 4 })
+            {
+                if (digitos.Substring(largoArea, 2) == "15" && Formatear(digitos[..largoArea] + digitos[(largoArea + 2)..]).Split(' ')[0].Length == largoArea)
+                {
+                    digitos = digitos[..largoArea] + digitos[(largoArea + 2)..];
+                    break;
+                }
+            }
+        }
+        return digitos.Length == Digitos && !digitos.StartsWith('0') ? digitos : null;
+    }
+
     public static string ParteLocal(string? telefono, string? codigoPais)
     {
         var texto = (telefono ?? "").Trim();

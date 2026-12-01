@@ -112,6 +112,16 @@ public static class BD
             SitioWeb = sitioWeb
         });
 
+    public static void CompletarDatosDesdeCV(int idUsuario, int? idProvincia, string? telefono, string? sitioWeb, string? puestoBuscado) =>
+        Ejecutar("CompletarDatosDesdeCV", new
+        {
+            IDUsuario = idUsuario,
+            IDProvincia = idProvincia,
+            Telefono = telefono,
+            SitioWeb = sitioWeb,
+            PuestoBuscado = puestoBuscado
+        });
+
     public static (string? FotoAnterior, string? CVAnterior) CompletarPerfil(int idUsuario, PerfilCompletado d)
     {
         using var conexion = Conectar();
