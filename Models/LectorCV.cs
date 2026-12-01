@@ -11,14 +11,19 @@ public class LectorCV
 {
     private const int LargoMaximo = 15000;
 
-    private const string Instrucciones =
+    private static string Instrucciones(IEnumerable<Provincia> provincias) =>
         "Leés currículums en español o inglés y devolvés solo un objeto JSON con estas claves: " +
         "\"sobre_mi\" (un resumen profesional en primera persona de hasta 400 caracteres, o null si el CV no da datos para armarlo), " +
         "\"experiencias\" (lista de objetos con \"puesto\", \"empresa\", \"descripcion\" de hasta 400 caracteres, \"inicio\" y \"fin\" en formato MM/AAAA; " +
         "\"fin\" es null si sigue trabajando ahí), " +
         "\"formaciones\" (lista de objetos con \"titulo\", \"institucion\", \"inicio\" y \"fin\" en formato MM/AAAA; \"fin\" es null si sigue cursando), " +
         "\"habilidades\" (lista de habilidades concretas, cada una de hasta 4 palabras), " +
-        "\"idiomas\" (lista de objetos con \"idioma\" en español y \"nivel\", que tiene que ser Básico, Intermedio, Avanzado o Nativo). " +
+        "\"idiomas\" (lista de objetos con \"idioma\" en español y \"nivel\", que tiene que ser Básico, Intermedio, Avanzado o Nativo), " +
+        "\"telefono\" (el teléfono de contacto tal como está escrito, o null), " +
+        "\"provincia\" (si el CV dice en qué ciudad o provincia de Argentina vive la persona, la provincia que corresponde, escrita igual que en esta lista: " +
+        string.Join(", ", provincias.Select(p => p.Nombre)) + "; null si no lo dice o si vive en otro país), " +
+        "\"sitio_web\" (un link personal escrito en el CV, como LinkedIn, GitHub, un portfolio o un sitio web; si hay varios, el de LinkedIn; null si no hay), " +
+        "\"puesto_buscado\" (el puesto o rol que la persona dice que busca o el título profesional con el que se presenta, de hasta 100 caracteres, o null). " +
         "Usá solo datos que estén escritos en el CV. No inventes nada. Si una fecha solo tiene el año, usá 01 como mes. " +
         "Si falta una fecha de inicio, no incluyas esa experiencia o formación.";
 
@@ -77,7 +82,8 @@ public class LectorCV
             return "No pudimos leer el texto del CV para completar tu perfil. Probá con un PDF o un Word (.docx) que no sea una imagen escaneada.";
         }
         using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(45));
-        var datos = await _groq.ResponderJson(Instrucciones, texto, limite.Token);
+        var provincias = BD.ObtenerProvincias();
+        var datos = await _groq.ResponderJson(Instrucciones(provincias), texto, limite.Token);
         if (datos == null)
         {
             return "No pudimos completar tu perfil con los datos del CV en este momento. Podés cargarlos a mano.";
@@ -87,12 +93,40 @@ public class LectorCV
         {
             return null;
         }
-        return Aplicar(idUsuario, perfil, datos);
+        return Aplicar(idUsuario, perfil, datos, provincias, BD.ObtenerPaises());
     }
 
-    private static string Aplicar(int idUsuario, MiPerfilViewModel perfil, JsonObject datos)
+    private static string Aplicar(int idUsuario, MiPerfilViewModel perfil, JsonObject datos, List<Provincia> provincias, List<Pais> paises)
     {
         var agregados = new List<string>();
+
+        var provincia = perfil.Perfil.IDProvincia == null && Texto(datos["provincia"], 60) is { } nombreProvincia
+            ? provincias.FirstOrDefault(p => Igual(p.Nombre, nombreProvincia))
+            : null;
+        string? telefono = null;
+        if (string.IsNullOrWhiteSpace(perfil.Perfil.Telefono))
+        {
+            var idPais = provincia?.IDPais ?? perfil.Perfil.IDPais ?? (paises.Count == 1 ? paises[0].ID : null);
+            var pais = paises.FirstOrDefault(p => p.ID == idPais);
+            if (pais != null && Telefonos.DesdeTexto(Texto(datos["telefono"], 40), pais.Codigo_Telefono) is { } local)
+            {
+                telefono = $"{pais.Codigo_Telefono} {Telefonos.Formatear(local)}";
+            }
+        }
+        var sitio = string.IsNullOrWhiteSpace(perfil.CV?.Sitio_Web) ? Texto(datos["sitio_web"], 200) : null;
+        if (sitio != null && (sitio.Contains(' ') || !sitio.Contains('.')))
+        {
+            sitio = null;
+        }
+        var puestoBuscado = string.IsNullOrWhiteSpace(perfil.Preferencia.Puesto_Buscado) ? Texto(datos["puesto_buscado"], 100) : null;
+        if (provincia != null || telefono != null || sitio != null || puestoBuscado != null)
+        {
+            BD.CompletarDatosDesdeCV(idUsuario, provincia?.ID, telefono, sitio, puestoBuscado);
+        }
+        if (provincia != null) agregados.Add("tu ubicación");
+        if (telefono != null) agregados.Add("tu teléfono");
+        if (sitio != null) agregados.Add("tu sitio web");
+        if (puestoBuscado != null) agregados.Add("el puesto que buscás");
 
         var sobreMi = Texto(datos["sobre_mi"], 500);
         if (string.IsNullOrWhiteSpace(perfil.Perfil.Descripcion) && sobreMi != null)

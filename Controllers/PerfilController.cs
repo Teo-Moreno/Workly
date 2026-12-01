@@ -181,8 +181,9 @@ public class PerfilController : Controlador
         {
             return MostrarConfiguracionConErrores("cuenta", formulario);
         }
+        var completado = formulario.ArchivoCV is { Length: > 0 } ? await Perfiles.CompletarDesdeCV(User.IdUsuario(), _lector, _carpetas) : null;
         await Sesion.Iniciar(HttpContext, User.IdUsuario());
-        TempData["Mensaje"] = "Guardamos los datos de tu cuenta.";
+        TempData["Mensaje"] = completado == null ? "Guardamos los datos de tu cuenta." : $"Guardamos los datos de tu cuenta. {completado}";
         return RedirectToAction(nameof(Configuracion));
     }
 
